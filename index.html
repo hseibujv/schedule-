@@ -1647,14 +1647,16 @@ function updateActionButtons() {
   document.getElementById('btnCopy').disabled = !selectedEventId;
   document.getElementById('btnCut').disabled = !selectedEventId;
   document.getElementById('btnDeleteTop').disabled = !selectedEventId;
-  document.getElementById('btnPaste').disabled = !(clipboardEvent && selectedCell);
+  const canPaste = !!(clipboardEvent && selectedCell);
+  const pasteBtn = document.getElementById('btnPaste');
+  pasteBtn.disabled = !canPaste;
+  pasteBtn.style.background = clipboardEvent ? '#d9e8fb' : '';
+  pasteBtn.style.borderColor = clipboardEvent ? '#2b579a' : '';
+  pasteBtn.title = clipboardEvent ? `${isCutMode ? '切り取り中' : 'コピー中'}: 「${clipboardEvent.content}」を貼り付け (Ctrl+V)` : '選択したマスに貼り付け (Ctrl+V)';
+
+  // ツールバーが2行に折り返す原因になる「コピー中:...」のラベルは常時非表示にする
   const st = document.getElementById('clipboardStatus');
-  if (clipboardEvent) {
-    st.style.display = 'inline-block';
-    st.textContent = `${isCutMode ? '切取中' : 'コピー中'}:${clipboardEvent.content.slice(0, 8)}`;
-  } else {
-    st.style.display = 'none';
-  }
+  if (st) st.style.display = 'none';
 }
 function copySelectedEvent() {
   if (!selectedEventId) return;
