@@ -2074,32 +2074,103 @@ function initEnhancedFeaturesUI() {
   `;
   document.head.appendChild(st);
 
-  // 1. 期間ラベルクリックで指定日ジャンプ用カレンダーを開く
+    // 1. 期間ラベルクリックで指定日ジャンプ用カレンダーを開く（左下「閉じる」・右下「今日」のカスタムカレンダー）
   const periodLabel = document.getElementById('periodLabel');
   if (periodLabel) {
-    const jumpInput = document.createElement('input');
-    jumpInput.type = 'date';
-    jumpInput.id = 'QuickJumpDateInput';
-    jumpInput.style.cssText = 'position:absolute; opacity:0; width:1px; height:1px; pointer-events:none;';
-    jumpInput.onchange = function() {
-      if (this.value) {
-        baseDate = parseDate(this.value);
-        renderCalendar();
+    const pop = document.createElement('div');
+    pop.id = 'customJumpCalPopup';
+    pop.style.cssText = 'display:none; position:fixed; background:#fff; border:1px solid #888; box-shadow:0 4px 16px rgba(0,0,0,0.3); border-radius:6px; padding:12px; z-index:450; width:250px; user-select:none; font-family:"Meiryo UI",sans-serif;';
+    pop.onclick = e => e.stopPropagation();
+    document.body.appendChild(pop);
+
+    let jpYear = baseDate.getFullYear();
+    let jpMonth = baseDate.getMonth();
+
+    window.renderJumpCal = () => {
+      const todayStr = formatDate(new Date());
+      const curStr = formatDate(baseDate);
+      const reiwa = jpYear - 2018;
+      const firstDay = new Date(jpYear, jpMonth, 1).getDay();
+      const lastDate = new Date(jpYear, jpMonth + 1, 0).getDate();
+      const prevLastDate = new Date(jpYear, jpMonth, 0).getDate();
+
+      let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-weight:bold; font-size:13.5px;">
+        <span>${jpYear}年(令和${reiwa}年) ${jpMonth + 1}月</span>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn" style="padding:1px 7px;" onclick="moveJumpCalMonth(-1)">↑</button>
+          <button type="button" class="btn" style="padding:1px 7px;" onclick="moveJumpCalMonth(1)">↓</button>
+        </div>
+      </div>`;
+
+      html += `<div style="display:grid; grid-template-columns:repeat(7,1fr); text-align:center; font-size:12px; row-gap:4px;">`;
+      ['日','月','火','水','木','金','土'].forEach((w, i) => {
+        const col = i === 0 ? '#cc0000' : (i === 6 ? '#0033cc' : '#333');
+        html += `<div style="color:${col}; font-weight:bold; padding-bottom:4px;">${w}</div>`;
+      });
+
+      const cells = [];
+      for (let i = firstDay - 1; i >= 0; i--) {
+        cells.push({ d: new Date(jpYear, jpMonth - 1, prevLastDate - i), out: true });
       }
-    };
-    periodLabel.parentNode.insertBefore(jumpInput, periodLabel.nextSibling);
-    periodLabel.onclick = () => {
-      jumpInput.value = formatDate(baseDate);
-      if (typeof jumpInput.showPicker === 'function') {
-        try { jumpInput.showPicker(); } catch (e) { jumpInput.focus(); }
-      } else {
-        const v = prompt('移動したい日付（YYYY-MM-DD）を入力してください', formatDate(baseDate));
-        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) {
-          baseDate = parseDate(v.trim());
-          renderCalendar();
-        }
+      for (let d = 1; d <= lastDate; d++) {
+        cells.push({ d: new Date(jpYear, jpMonth, d), out: false });
       }
+      while (cells.length < 42) {
+        const nextD = cells.length - (firstDay + lastDate) + 1;
+        cells.push({ d: new Date(jpYear, jpMonth + 1, nextD), out: true });
+      }
+
+      cells.forEach(c => {
+        const dStr = formatDate(c.d);
+        const isSel = (dStr === curStr);
+        const isToday = (dStr === todayStr);
+        const dow = c.d.getDay();
+        const isHol = !!HOLIDAYS[dStr];
+        let col = c.out ? '#aaa' : (isHol || dow === 0 ? '#cc0000' : (dow === 6 ? '#0033cc' : '#000'));
+        let bg = isSel ? '#0066ff' : 'transparent';
+        if (isSel) col = '#fff';
+        const border = isToday && !isSel ? '1px solid #0066ff' : '1px solid transparent';
+        html += `<div style="padding:4px 0; cursor:pointer; border-radius:3px; background:${bg}; color:${col}; border:${border}; font-weight:${isSel || isToday ? 'bold' : 'normal'};" onclick="pickJumpCalDate('${dStr}')">${c.d.getDate()}</div>`;
+      });
+      html += `</div>`;
+
+      html += `<div style="display:flex; justify-content:space-between; margin-top:10px; padding-top:8px; border-top:1px solid #eee; font-size:12.5px;">
+        <span style="color:#0055cc; cursor:pointer; font-weight:bold; padding:2px 6px;" onclick="closeJumpCal()">閉じる</span>
+        <span style="color:#0055cc; cursor:pointer; font-weight:bold; padding:2px 6px;" onclick="pickJumpCalDate('${todayStr}')">今日</span>
+      </div>`;
+      pop.innerHTML = html;
     };
+
+    window.moveJumpCalMonth = (dir) => {
+      const d = new Date(jpYear, jpMonth + dir, 1);
+      jpYear = d.getFullYear();
+      jpMonth = d.getMonth();
+      window.renderJumpCal();
+    };
+    window.pickJumpCalDate = (dStr) => {
+      baseDate = parseDate(dStr);
+      window.closeJumpCal();
+      renderCalendar();
+    };
+    window.closeJumpCal = () => {
+      pop.style.display = 'none';
+    };
+
+    periodLabel.onclick = (e) => {
+      e.stopPropagation();
+      if (pop.style.display === 'block') {
+        pop.style.display = 'none';
+        return;
+      }
+      jpYear = baseDate.getFullYear();
+      jpMonth = baseDate.getMonth();
+      window.renderJumpCal();
+      pop.style.display = 'block';
+      const rect = periodLabel.getBoundingClientRect();
+      pop.style.left = Math.min(rect.left, window.innerWidth - 260) + 'px';
+      pop.style.top = (rect.bottom + 4) + 'px';
+    };
+    document.addEventListener('click', () => { pop.style.display = 'none'; });
   }
 
   // 2. 右側ツールバーのボタン追加と並び順整理（インポートボタンは設定画面へ移動）
